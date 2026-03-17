@@ -109,6 +109,7 @@ namespace Jellyfin.Plugin.Abr.Api
         /// <param name="itemId">Jellyfin item ID.</param>
         /// <returns>HLS master content.</returns>
         [HttpGet("{itemId}/master.m3u8")]
+        [AllowAnonymous]
         [Produces("application/vnd.apple.mpegurl")]
         [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Path is checked by IsPathSafe before file access.")]
         public async Task<ActionResult> GetHlsMaster([FromRoute] Guid itemId)
@@ -154,6 +155,7 @@ namespace Jellyfin.Plugin.Abr.Api
         /// <param name="itemId">Jellyfin item ID.</param>
         /// <returns>DASH manifest content.</returns>
         [HttpGet("{itemId}/manifest.mpd")]
+        [AllowAnonymous]
         [Produces("application/dash+xml")]
         [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Path is checked by IsPathSafe before file access.")]
         public async Task<ActionResult> GetDashManifest([FromRoute] Guid itemId)
@@ -200,6 +202,7 @@ namespace Jellyfin.Plugin.Abr.Api
         /// <param name="quality">Video quality label.</param>
         /// <returns>HLS playlist content.</returns>
         [HttpGet("{itemId}/video/{quality}/playlist.m3u8")]
+        [AllowAnonymous]
         [Produces("application/vnd.apple.mpegurl")]
         [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Path segment is validated and final path is constrained to ABR directory.")]
         public async Task<ActionResult> GetVideoPlaylist([FromRoute] Guid itemId, [FromRoute] string quality)
@@ -251,6 +254,7 @@ namespace Jellyfin.Plugin.Abr.Api
         /// <param name="quality">Video quality label.</param>
         /// <returns>Video init segment file result.</returns>
         [HttpGet("{itemId}/video/{quality}/init.mp4")]
+        [AllowAnonymous]
         [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Path segment is validated and final path is constrained to ABR directory.")]
         public ActionResult GetVideoInit([FromRoute] Guid itemId, [FromRoute] string quality)
         {
@@ -288,6 +292,7 @@ namespace Jellyfin.Plugin.Abr.Api
         /// <param name="number">Five-digit segment number.</param>
         /// <returns>Video segment file result.</returns>
         [HttpGet("{itemId}/video/{quality}/seg-{number}.m4s")]
+        [AllowAnonymous]
         [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Path segment and number are validated and final path is constrained to ABR directory.")]
         public ActionResult GetVideoSegment([FromRoute] Guid itemId, [FromRoute] string quality, [FromRoute] string number)
         {
@@ -324,6 +329,7 @@ namespace Jellyfin.Plugin.Abr.Api
         /// <param name="lang">Audio language/track name.</param>
         /// <returns>HLS playlist content.</returns>
         [HttpGet("{itemId}/audio/{lang}/playlist.m3u8")]
+        [AllowAnonymous]
         [Produces("application/vnd.apple.mpegurl")]
         [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Path segment is validated and final path is constrained to ABR directory.")]
         public async Task<ActionResult> GetAudioPlaylist([FromRoute] Guid itemId, [FromRoute] string lang)
@@ -375,6 +381,7 @@ namespace Jellyfin.Plugin.Abr.Api
         /// <param name="lang">Audio language/track name.</param>
         /// <returns>Audio init segment file result.</returns>
         [HttpGet("{itemId}/audio/{lang}/init.mp4")]
+        [AllowAnonymous]
         [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Path segment is validated and final path is constrained to ABR directory.")]
         public ActionResult GetAudioInit([FromRoute] Guid itemId, [FromRoute] string lang)
         {
@@ -412,6 +419,7 @@ namespace Jellyfin.Plugin.Abr.Api
         /// <param name="number">Five-digit segment number.</param>
         /// <returns>Audio segment file result.</returns>
         [HttpGet("{itemId}/audio/{lang}/seg-{number}.m4s")]
+        [AllowAnonymous]
         [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Path segment and number are validated and final path is constrained to ABR directory.")]
         public ActionResult GetAudioSegment([FromRoute] Guid itemId, [FromRoute] string lang, [FromRoute] string number)
         {
