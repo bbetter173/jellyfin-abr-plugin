@@ -21,6 +21,7 @@ namespace Jellyfin.Plugin.Abr.Discovery
     using System.Threading.Tasks;
     using Jellyfin.Data.Enums;
     using Jellyfin.Plugin.Abr.Configuration;
+    using MediaBrowser.Controller;
     using MediaBrowser.Controller.Entities;
     using MediaBrowser.Controller.Library;
     using MediaBrowser.Model.Querying;
@@ -48,21 +49,26 @@ namespace Jellyfin.Plugin.Abr.Discovery
             TimeSpan.FromSeconds(2));
 
         private readonly ILibraryManager libraryManager;
+        private readonly IServerApplicationHost appHost;
         private readonly ILogger<AbrDiscoveryService> logger;
         private readonly PluginConfiguration config;
         private readonly ConcurrentDictionary<Guid, AbrItemInfo> index = new();
         private readonly ConcurrentDictionary<string, (string Content, DateTime LastModified)> manifestCache = new();
+        private readonly HashSet<string> managedStrmFiles = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AbrDiscoveryService"/> class.
         /// </summary>
         /// <param name="libraryManager">Jellyfin library manager.</param>
+        /// <param name="appHost">Server application host for URL construction.</param>
         /// <param name="logger">Logger instance.</param>
         public AbrDiscoveryService(
             ILibraryManager libraryManager,
+            IServerApplicationHost appHost,
             ILogger<AbrDiscoveryService> logger)
         {
             this.libraryManager = libraryManager;
+            this.appHost = appHost;
             this.logger = logger;
             this.config = AbrPlugin.Instance?.Configuration ?? new PluginConfiguration();
         }
@@ -98,6 +104,7 @@ namespace Jellyfin.Plugin.Abr.Discovery
             this.libraryManager.ItemAdded -= this.OnItemChanged;
             this.libraryManager.ItemUpdated -= this.OnItemChanged;
             this.libraryManager.ItemRemoved -= this.OnItemRemoved;
+            this.CleanupStrmFiles();
             return Task.CompletedTask;
         }
 
@@ -184,6 +191,15 @@ namespace Jellyfin.Plugin.Abr.Discovery
             return token ?? label;
         }
 
+        private static void WriteIgnoreFile(string abrDir)
+        {
+            var ignorePath = Path.Combine(abrDir, ".ignore");
+            if (!File.Exists(ignorePath))
+            {
+                File.Create(ignorePath).Dispose();
+            }
+        }
+
         [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Library scan must not crash the hosted service.")]
         private async Task ScanAllLibrariesAsync(CancellationToken cancellationToken)
         {
@@ -257,6 +273,9 @@ namespace Jellyfin.Plugin.Abr.Discovery
 #pragma warning disable CA1848
                     this.logger.LogInformation("ABR Discovery: Indexed item {ItemId} at {AbrDir}", item.Id, abrDir);
 #pragma warning restore CA1848
+
+                    this.WriteStrmFile(item, directory);
+                    WriteIgnoreFile(abrDir);
                 }
                 else
                 {
@@ -445,6 +464,60 @@ namespace Jellyfin.Plugin.Abr.Discovery
                 this.logger.LogWarning(ex, "ABR Discovery: Failed to parse directory structure at {Path}", abrDir);
 #pragma warning restore CA1848
             }
+        }
+
+        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "STRM file creation must not crash the scan.")]
+        private void WriteStrmFile(BaseItem item, string directory)
+        {
+            try
+            {
+                var fileNameWithoutExt = Path.GetFileNameWithoutExtension(item.Path);
+                var strmPath = Path.Combine(directory, fileNameWithoutExt + " [ABR].strm");
+
+                if (File.Exists(strmPath))
+                {
+                    this.managedStrmFiles.Add(strmPath);
+                    return;
+                }
+
+                var port = this.appHost.HttpPort;
+                var itemIdStr = item.Id.ToString("N", CultureInfo.InvariantCulture);
+                var url = $"http://localhost:{port}/api/abr/{itemIdStr}/master.m3u8";
+
+                File.WriteAllText(strmPath, url);
+                this.managedStrmFiles.Add(strmPath);
+#pragma warning disable CA1848
+                this.logger.LogInformation("ABR Discovery: Created STRM file at {Path}", strmPath);
+#pragma warning restore CA1848
+            }
+            catch (Exception ex)
+            {
+#pragma warning disable CA1848
+                this.logger.LogWarning(ex, "ABR Discovery: Failed to write STRM file for item {ItemId}", item.Id);
+#pragma warning restore CA1848
+            }
+        }
+
+        private void CleanupStrmFiles()
+        {
+            foreach (var strmPath in this.managedStrmFiles)
+            {
+                try
+                {
+                    if (File.Exists(strmPath))
+                    {
+                        File.Delete(strmPath);
+#pragma warning disable CA1848
+                        this.logger.LogInformation("ABR Discovery: Removed STRM file at {Path}", strmPath);
+#pragma warning restore CA1848
+                    }
+                }
+                catch (IOException)
+                {
+                }
+            }
+
+            this.managedStrmFiles.Clear();
         }
 
         private void OnItemChanged(object? sender, ItemChangeEventArgs e)
