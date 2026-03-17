@@ -20,7 +20,7 @@ namespace Jellyfin.Plugin.FileTransformation
 namespace Jellyfin.Plugin.Abr.Tests.Services
 {
     using System;
-    using System.Text.Json.Nodes;
+    using Newtonsoft.Json.Linq;
     using Jellyfin.Plugin.Abr.Services;
     using Microsoft.Extensions.Logging;
     using Moq;
@@ -32,7 +32,7 @@ namespace Jellyfin.Plugin.Abr.Tests.Services
         public void TryRegisterWithAssembly_NullAssembly_ReturnsFalse()
         {
             var mockLogger = new Mock<ILogger>();
-            var payload = new JsonObject();
+            var payload = new JObject();
 
             var result = AbrEntrypoint.TryRegisterWithAssembly(null, payload, mockLogger.Object);
 
@@ -51,7 +51,7 @@ namespace Jellyfin.Plugin.Abr.Tests.Services
         public void TryRegisterWithAssembly_TypeNotFound_ReturnsFalse()
         {
             var mockLogger = new Mock<ILogger>();
-            var payload = new JsonObject();
+            var payload = new JObject();
 
             // System.Runtime assembly definitely doesn't contain PluginInterface
             var assembly = typeof(string).Assembly;
@@ -73,7 +73,7 @@ namespace Jellyfin.Plugin.Abr.Tests.Services
         public void TryRegisterWithAssembly_MethodNotFound_ReturnsFalse()
         {
             var mockLogger = new Mock<ILogger>();
-            var payload = new JsonObject();
+            var payload = new JObject();
 
             // The test assembly contains the stub Jellyfin.Plugin.FileTransformation.PluginInterface
             // (defined at top of this file) which has no RegisterTransformation method

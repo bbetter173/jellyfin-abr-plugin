@@ -7,6 +7,7 @@ Non-ABR items are unaffected. The plugin only activates when a matching `.abr/` 
 ## Requirements
 
 - Jellyfin 10.10+
+- [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation) plugin (required — injects the Shaka Player script into the web UI)
 - Docker and Docker Compose (for the dev environment)
 - FFmpeg 6.x+ (for generating test content)
 - .NET SDK 9.0 (for building without Docker)
@@ -98,7 +99,7 @@ Plugin settings are in the Jellyfin admin dashboard under **Dashboard > Plugins 
 |---------|---------|-------------|
 | Enabled | `true` | Enable or disable ABR playback globally |
 | Sidecar Suffix | `.abr` | Directory suffix the plugin looks for |
-| Inject Client Script | `true` | Auto-inject Shaka Player into the Jellyfin web UI |
+| Inject Client Script | `true` | Register Shaka Player injection with the File Transformation plugin |
 | Preferred Format | `hls` | Default manifest format (`hls` or `dash`) |
 
 ## Architecture

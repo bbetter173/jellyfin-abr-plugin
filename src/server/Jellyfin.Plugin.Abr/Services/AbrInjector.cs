@@ -10,6 +10,7 @@
 namespace Jellyfin.Plugin.Abr.Services
 {
     using System;
+    using Newtonsoft.Json.Linq;
 
     /// <summary>
     /// Provides the file transformation callback for injecting the ABR script into Jellyfin web.
@@ -20,19 +21,14 @@ namespace Jellyfin.Plugin.Abr.Services
 
         /// <summary>
         /// File transformation callback. Injects the ABR loader script into index.html.
-        /// Called by the File Transformation plugin via reflection.
+        /// Called by the File Transformation plugin via reflection. The payload is a
+        /// <see cref="JObject"/> with a <c>contents</c> property containing the current file text.
         /// </summary>
         /// <param name="payload">The file transformation payload containing file contents.</param>
         /// <returns>The modified file contents with the ABR script tag injected.</returns>
-        public static string InjectScript(object? payload)
+        public static string InjectScript(JObject? payload)
         {
-            if (payload == null)
-            {
-                return string.Empty;
-            }
-
-            var contentsProperty = payload.GetType().GetProperty("Contents");
-            var contents = contentsProperty?.GetValue(payload) as string;
+            var contents = payload?["contents"]?.ToString();
 
             if (string.IsNullOrEmpty(contents))
             {
