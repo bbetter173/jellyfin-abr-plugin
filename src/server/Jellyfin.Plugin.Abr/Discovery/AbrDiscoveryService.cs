@@ -15,6 +15,7 @@ namespace Jellyfin.Plugin.Abr.Discovery
     using System.Diagnostics.CodeAnalysis;
     using System.Globalization;
     using System.IO;
+    using System.Linq;
     using System.Text.RegularExpressions;
     using System.Threading;
     using System.Threading.Tasks;
@@ -46,58 +47,6 @@ namespace Jellyfin.Plugin.Abr.Discovery
             RegexOptions.Compiled,
             TimeSpan.FromSeconds(2));
 
-        private static readonly Action<ILogger, Exception?> LogScanStarted =
-            LoggerMessage.Define(
-                LogLevel.Information,
-                new EventId(1000, nameof(LogScanStarted)),
-                "ABR Discovery: Starting library scan...");
-
-        private static readonly Action<ILogger, int, Exception?> LogScanComplete =
-            LoggerMessage.Define<int>(
-                LogLevel.Information,
-                new EventId(1001, nameof(LogScanComplete)),
-                "ABR Discovery: Scan complete. Found {Count} ABR items.");
-
-        private static readonly Action<ILogger, Guid, string, Exception?> LogIndexedItem =
-            LoggerMessage.Define<Guid, string>(
-                LogLevel.Information,
-                new EventId(1002, nameof(LogIndexedItem)),
-                "ABR Discovery: Indexed item {ItemId} at {AbrDir}");
-
-        private static readonly Action<ILogger, Exception?> LogLibraryScanFailed =
-            LoggerMessage.Define(
-                LogLevel.Warning,
-                new EventId(1003, nameof(LogLibraryScanFailed)),
-                "ABR Discovery: Library scan failed.");
-
-        private static readonly Action<ILogger, Guid, string, Exception?> LogProcessItemFailed =
-            LoggerMessage.Define<Guid, string>(
-                LogLevel.Warning,
-                new EventId(1004, nameof(LogProcessItemFailed)),
-                "ABR Discovery: Failed to process item {ItemId} at {Path}");
-
-        private static readonly Action<ILogger, string, Exception?> LogParseDirectoryFailed =
-            LoggerMessage.Define<string>(
-                LogLevel.Warning,
-                new EventId(1005, nameof(LogParseDirectoryFailed)),
-                "ABR Discovery: Failed to parse ABR directory {AbrDirectory}");
-
-        private static readonly Action<ILogger, string, Exception?> LogParseHlsFailed =
-            LoggerMessage.Define<string>(
-                LogLevel.Warning,
-                new EventId(1006, nameof(LogParseHlsFailed)),
-                "ABR Discovery: Failed to parse HLS master playlist at {Path}");
-
-        private static readonly Action<ILogger, string, Exception?> LogParseStructureFailed =
-            LoggerMessage.Define<string>(
-                LogLevel.Warning,
-                new EventId(1007, nameof(LogParseStructureFailed)),
-                "ABR Discovery: Failed to parse directory structure at {Path}");
-
-        private static readonly MediaType[] VideoMediaTypes = new[] { MediaType.Video };
-
-        private static readonly char[] LanguageSeparators = new[] { '-', '_', ' ' };
-
         private readonly ILibraryManager libraryManager;
         private readonly ILogger<AbrDiscoveryService> logger;
         private readonly PluginConfiguration config;
@@ -117,12 +66,18 @@ namespace Jellyfin.Plugin.Abr.Discovery
             this.config = AbrPlugin.Instance?.Configuration ?? new PluginConfiguration();
         }
 
+        /// <summary>
+        /// Gets all indexed ABR items.
+        /// </summary>
+        public IEnumerable<AbrItemInfo> AllAbrItems => this.index.Values;
+
         /// <inheritdoc/>
         public Task StartAsync(CancellationToken cancellationToken)
         {
             this.libraryManager.ItemAdded += this.OnItemChanged;
             this.libraryManager.ItemUpdated += this.OnItemChanged;
             this.libraryManager.ItemRemoved += this.OnItemRemoved;
+
             _ = Task.Run(() => this.ScanAllLibrariesAsync(cancellationToken), cancellationToken);
             return Task.CompletedTask;
         }
@@ -145,24 +100,68 @@ namespace Jellyfin.Plugin.Abr.Discovery
         public bool TryGetAbrInfo(Guid itemId, [MaybeNullWhen(false)] out AbrItemInfo? info)
             => this.index.TryGetValue(itemId, out info);
 
-        /// <summary>
-        /// Returns all indexed ABR items.
-        /// </summary>
-        /// <returns>Indexed ABR item metadata values.</returns>
-        [SuppressMessage("Design", "CA1024:Use properties where appropriate", Justification = "Method shape required by plugin API contract.")]
-        public IEnumerable<AbrItemInfo> GetAllAbrItems()
-            => this.index.Values;
+        private static Dictionary<string, string> ParseAttributes(string line)
+        {
+            var separator = line.IndexOf(':', StringComparison.Ordinal);
+            var attributes = separator >= 0 ? line[(separator + 1)..] : line;
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Discovery must continue when individual operations fail.")]
+            foreach (Match match in AttributeRegex.Matches(attributes))
+            {
+                var key = match.Groups["key"].Value;
+                var value = match.Groups["quoted"].Success
+                    ? match.Groups["quoted"].Value
+                    : match.Groups["value"].Value;
+
+                result[key] = value;
+            }
+
+            return result;
+        }
+
+        private static string GetAttribute(IReadOnlyDictionary<string, string> attributes, string key)
+            => attributes.TryGetValue(key, out var value) ? value : string.Empty;
+
+        private static long ParseLongAttribute(IReadOnlyDictionary<string, string> attributes, string key)
+            => long.TryParse(GetAttribute(attributes, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : 0;
+
+        private static int ParseInt(string value)
+            => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                ? parsed
+                : 0;
+
+        private static int ParseHeightFromLabel(string label)
+        {
+            var match = DigitsRegex.Match(label);
+            return match.Success ? ParseInt(match.Groups["value"].Value) : 0;
+        }
+
+        private static string ParseLanguageFromLabel(string label)
+        {
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                return string.Empty;
+            }
+
+            var separators = new[] { '-', '_', ' ' };
+            var token = label.Split(separators, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            return token ?? label;
+        }
+
+        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Library scan must not crash the hosted service.")]
         private async Task ScanAllLibrariesAsync(CancellationToken cancellationToken)
         {
             try
             {
-                LogScanStarted(this.logger, null);
+#pragma warning disable CA1848
+                this.logger.LogInformation("ABR Discovery: Starting library scan...");
+#pragma warning restore CA1848
 
                 var items = this.libraryManager.GetItemList(new InternalItemsQuery
                 {
-                    MediaTypes = VideoMediaTypes,
+                    MediaTypes = new[] { MediaType.Video },
                     IsVirtualItem = false,
                     Recursive = true,
                 });
@@ -177,15 +176,19 @@ namespace Jellyfin.Plugin.Abr.Discovery
                     await this.ProcessItemAsync(item).ConfigureAwait(false);
                 }
 
-                LogScanComplete(this.logger, this.index.Count, null);
+#pragma warning disable CA1848
+                this.logger.LogInformation("ABR Discovery: Scan complete. Found {Count} ABR items.", this.index.Count);
+#pragma warning restore CA1848
             }
             catch (Exception ex)
             {
-                LogLibraryScanFailed(this.logger, ex);
+#pragma warning disable CA1848
+                this.logger.LogWarning(ex, "ABR Discovery: Library scan failed.");
+#pragma warning restore CA1848
             }
         }
 
-        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Discovery must continue when item processing fails.")]
+        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Item processing must not crash the scan loop.")]
         private async Task ProcessItemAsync(BaseItem item)
         {
             try
@@ -217,7 +220,9 @@ namespace Jellyfin.Plugin.Abr.Discovery
                 if (abrInfo is not null)
                 {
                     this.index.AddOrUpdate(item.Id, abrInfo, (_, _) => abrInfo);
-                    LogIndexedItem(this.logger, item.Id, abrDir, null);
+#pragma warning disable CA1848
+                    this.logger.LogInformation("ABR Discovery: Indexed item {ItemId} at {AbrDir}", item.Id, abrDir);
+#pragma warning restore CA1848
                 }
                 else
                 {
@@ -226,11 +231,13 @@ namespace Jellyfin.Plugin.Abr.Discovery
             }
             catch (Exception ex)
             {
-                LogProcessItemFailed(this.logger, item.Id, item.Path ?? string.Empty, ex);
+#pragma warning disable CA1848
+                this.logger.LogWarning(ex, "ABR Discovery: Failed to process item {ItemId} at {Path}", item.Id, item.Path);
+#pragma warning restore CA1848
             }
         }
 
-        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Discovery must continue when parsing fails.")]
+        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "ABR directory parsing must not crash the scan.")]
         private async Task<AbrItemInfo?> ParseAbrDirectoryAsync(string abrDir, Guid itemId)
         {
             try
@@ -263,12 +270,14 @@ namespace Jellyfin.Plugin.Abr.Discovery
             }
             catch (Exception ex)
             {
-                LogParseDirectoryFailed(this.logger, abrDir, ex);
+#pragma warning disable CA1848
+                this.logger.LogWarning(ex, "ABR Discovery: Failed to parse ABR directory {AbrDirectory}", abrDir);
+#pragma warning restore CA1848
                 return null;
             }
         }
 
-        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Malformed manifests must not break discovery.")]
+        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "HLS master parse must not crash the scan.")]
         private async Task ParseHlsMasterAsync(string masterPath, AbrItemInfo info)
         {
             try
@@ -280,24 +289,24 @@ namespace Jellyfin.Plugin.Abr.Discovery
 
                     if (line.StartsWith("#EXT-X-STREAM-INF:", StringComparison.OrdinalIgnoreCase))
                     {
-                        var attributes = this.ParseAttributes(line);
+                        var attributes = ParseAttributes(line);
                         var uri = i + 1 < lines.Length ? lines[i + 1].Trim() : string.Empty;
 
                         var quality = new VideoQuality
                         {
-                            Bandwidth = this.ParseLongAttribute(attributes, "BANDWIDTH"),
-                            Codec = this.GetAttribute(attributes, "CODECS"),
+                            Bandwidth = ParseLongAttribute(attributes, "BANDWIDTH"),
+                            Codec = GetAttribute(attributes, "CODECS"),
                             Label = Path.GetFileNameWithoutExtension(uri),
                         };
 
-                        var resolution = this.GetAttribute(attributes, "RESOLUTION");
+                        var resolution = GetAttribute(attributes, "RESOLUTION");
                         if (!string.IsNullOrEmpty(resolution))
                         {
                             var match = ResolutionRegex.Match(resolution);
                             if (match.Success)
                             {
-                                quality.Width = this.ParseInt(match.Groups["width"].Value);
-                                quality.Height = this.ParseInt(match.Groups["height"].Value);
+                                quality.Width = ParseInt(match.Groups["width"].Value);
+                                quality.Height = ParseInt(match.Groups["height"].Value);
                                 if (quality.Height > 0)
                                 {
                                     quality.Label = quality.Height.ToString(CultureInfo.InvariantCulture) + "p";
@@ -310,27 +319,29 @@ namespace Jellyfin.Plugin.Abr.Discovery
                     else if (line.StartsWith("#EXT-X-MEDIA:", StringComparison.OrdinalIgnoreCase)
                              && line.Contains("TYPE=AUDIO", StringComparison.OrdinalIgnoreCase))
                     {
-                        var attributes = this.ParseAttributes(line);
-                        var language = this.GetAttribute(attributes, "LANGUAGE");
-                        var label = this.GetAttribute(attributes, "NAME");
-                        var defaultValue = this.GetAttribute(attributes, "DEFAULT");
+                        var attributes = ParseAttributes(line);
+                        var language = GetAttribute(attributes, "LANGUAGE");
+                        var name = GetAttribute(attributes, "NAME");
+                        var isDefault = string.Equals(GetAttribute(attributes, "DEFAULT"), "YES", StringComparison.OrdinalIgnoreCase);
 
                         info.AudioTracks.Add(new AudioTrack
                         {
                             Language = language,
-                            Label = string.IsNullOrEmpty(label) ? language : label,
-                            IsDefault = string.Equals(defaultValue, "YES", StringComparison.OrdinalIgnoreCase),
+                            Label = string.IsNullOrEmpty(name) ? language : name,
+                            IsDefault = isDefault,
                         });
                     }
                 }
             }
             catch (Exception ex)
             {
-                LogParseHlsFailed(this.logger, masterPath, ex);
+#pragma warning disable CA1848
+                this.logger.LogWarning(ex, "ABR Discovery: Failed to parse HLS master playlist at {Path}", masterPath);
+#pragma warning restore CA1848
             }
         }
 
-        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Directory probing failures should not break discovery.")]
+        [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Directory structure parse must not crash the scan.")]
         private void ParseDirectoryStructure(string abrDir, AbrItemInfo info)
         {
             try
@@ -341,11 +352,14 @@ namespace Jellyfin.Plugin.Abr.Discovery
                     foreach (var qualityDir in Directory.GetDirectories(videoRoot))
                     {
                         var label = Path.GetFileName(qualityDir);
-                        var height = this.ParseHeightFromLabel(label);
+                        var height = ParseHeightFromLabel(label);
                         info.VideoQualities.Add(new VideoQuality
                         {
                             Label = string.IsNullOrEmpty(label) ? "unknown" : label,
                             Height = height,
+                            Width = 0,
+                            Bandwidth = 0,
+                            Codec = string.Empty,
                         });
                     }
                 }
@@ -356,7 +370,7 @@ namespace Jellyfin.Plugin.Abr.Discovery
                     foreach (var audioDir in Directory.GetDirectories(audioRoot))
                     {
                         var label = Path.GetFileName(audioDir);
-                        var language = this.ParseLanguageFromLabel(label);
+                        var language = ParseLanguageFromLabel(label);
                         info.AudioTracks.Add(new AudioTrack
                         {
                             Language = language,
@@ -368,7 +382,9 @@ namespace Jellyfin.Plugin.Abr.Discovery
             }
             catch (Exception ex)
             {
-                LogParseStructureFailed(this.logger, abrDir, ex);
+#pragma warning disable CA1848
+                this.logger.LogWarning(ex, "ABR Discovery: Failed to parse directory structure at {Path}", abrDir);
+#pragma warning restore CA1848
             }
         }
 
@@ -386,58 +402,6 @@ namespace Jellyfin.Plugin.Abr.Discovery
             {
                 this.index.TryRemove(e.Item.Id, out _);
             }
-        }
-
-        [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Kept as instance methods to satisfy member ordering rules.")]
-        private Dictionary<string, string> ParseAttributes(string line)
-        {
-            var separator = line.IndexOf(':', StringComparison.Ordinal);
-            var attributes = separator >= 0 ? line[(separator + 1)..] : line;
-            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (Match match in AttributeRegex.Matches(attributes))
-            {
-                var key = match.Groups["key"].Value;
-                var value = match.Groups["quoted"].Success
-                    ? match.Groups["quoted"].Value
-                    : match.Groups["value"].Value;
-                result[key] = value;
-            }
-
-            return result;
-        }
-
-        [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Kept as instance methods to satisfy member ordering rules.")]
-        private string GetAttribute(IReadOnlyDictionary<string, string> attributes, string key)
-            => attributes.TryGetValue(key, out var value) ? value : string.Empty;
-
-        private long ParseLongAttribute(IReadOnlyDictionary<string, string> attributes, string key)
-            => long.TryParse(this.GetAttribute(attributes, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                ? value
-                : 0;
-
-        [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Kept as instance methods to satisfy member ordering rules.")]
-        private int ParseInt(string value)
-            => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
-                ? parsed
-                : 0;
-
-        private int ParseHeightFromLabel(string label)
-        {
-            var match = DigitsRegex.Match(label);
-            return match.Success ? this.ParseInt(match.Groups["value"].Value) : 0;
-        }
-
-        [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Kept as instance methods to satisfy member ordering rules.")]
-        private string ParseLanguageFromLabel(string label)
-        {
-            if (string.IsNullOrWhiteSpace(label))
-            {
-                return string.Empty;
-            }
-
-            var parts = label.Split(LanguageSeparators, StringSplitOptions.RemoveEmptyEntries);
-            return parts.Length > 0 ? parts[0] : label;
         }
     }
 }
