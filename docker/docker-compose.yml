@@ -1,0 +1,14 @@
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin-abr-dev
+    ports:
+      - "8096:8096"
+    volumes:
+      - ./jellyfin-config/config:/config
+      - ./jellyfin-config/cache:/cache
+      - ./media:/media
+      - ./jellyfin-config/plugins/Jellyfin.Plugin.Abr:/config/plugins/Jellyfin.Plugin.Abr
+    environment:
+      - JELLYFIN_PublishedServerUrl=http://localhost:8096
+    restart: unless-stopped
