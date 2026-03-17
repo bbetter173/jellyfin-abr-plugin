@@ -35,6 +35,29 @@
                         </button>
                     </div>
                 </form>
+
+                <div class="verticalSection" style="margin-top: 2em;">
+                    <h2 class="sectionTitle">ABR Inventory</h2>
+                    <p id="inventoryStatus" class="fieldDescription" style="margin: 0.5em 0 1em;">
+                        Loading inventory&hellip;
+                    </p>
+                    <div style="overflow-x: auto;">
+                        <table id="inventoryTable" style="width: 100%; border-collapse: collapse; display: none;">
+                            <thead>
+                                <tr style="border-bottom: 1px solid rgba(255,255,255,0.1);">
+                                    <th style="text-align: left; padding: 0.6em 0.5em; font-weight: 600; white-space: nowrap;">Item ID</th>
+                                    <th style="text-align: left; padding: 0.6em 0.5em; font-weight: 600;">Formats</th>
+                                    <th style="text-align: left; padding: 0.6em 0.5em; font-weight: 600;">Qualities</th>
+                                    <th style="text-align: left; padding: 0.6em 0.5em; font-weight: 600;">Audio Tracks</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inventoryBody"></tbody>
+                        </table>
+                    </div>
+                    <p id="inventoryEmpty" style="display: none; padding: 1.5em 0; text-align: center; opacity: 0.5;">
+                        No ABR items discovered. Run a library scan to detect pre-encoded media.
+                    </p>
+                </div>
             </div>
         </div>
         <script type="text/javascript">
@@ -62,11 +85,86 @@
                     ApiClient.updatePluginConfiguration("Jellyfin.Plugin.Abr", config).then(function() {
                         Dashboard.alert("Settings saved successfully");
                     });
+                },
+
+                loadInventory: function() {
+                    var statusEl = document.getElementById("inventoryStatus");
+                    var tableEl = document.getElementById("inventoryTable");
+                    var bodyEl = document.getElementById("inventoryBody");
+                    var emptyEl = document.getElementById("inventoryEmpty");
+
+                    statusEl.textContent = "Loading inventory\u2026";
+                    tableEl.style.display = "none";
+                    emptyEl.style.display = "none";
+                    bodyEl.innerHTML = "";
+
+                    ApiClient.ajax({
+                        type: "GET",
+                        url: ApiClient.getUrl("api/abr/inventory"),
+                        dataType: "json"
+                    }).then(function(result) {
+                        var items = typeof result === "string" ? JSON.parse(result) : result;
+                        if (!items || !items.length) {
+                            statusEl.textContent = "ABR items discovered: 0";
+                            emptyEl.style.display = "";
+                            return;
+                        }
+
+                        statusEl.textContent = "ABR items discovered: " + items.length;
+                        tableEl.style.display = "";
+
+                        for (var i = 0; i < items.length; i++) {
+                            var item = items[i];
+                            var tr = document.createElement("tr");
+                            tr.style.borderBottom = "1px solid rgba(255,255,255,0.05)";
+
+                            var tdId = document.createElement("td");
+                            tdId.style.padding = "0.5em";
+                            tdId.style.fontFamily = "monospace";
+                            tdId.style.fontSize = "0.85em";
+                            tdId.style.opacity = "0.85";
+                            tdId.textContent = item.ItemId;
+                            tr.appendChild(tdId);
+
+                            var tdFormats = document.createElement("td");
+                            tdFormats.style.padding = "0.5em";
+                            var fmts = [];
+                            if (item.HasHls) { fmts.push("HLS"); }
+                            if (item.HasDash) { fmts.push("DASH"); }
+                            tdFormats.textContent = fmts.join(", ") || "\u2014";
+                            tr.appendChild(tdFormats);
+
+                            var tdQ = document.createElement("td");
+                            tdQ.style.padding = "0.5em";
+                            var quals = item.VideoQualities || [];
+                            var qLabels = [];
+                            for (var q = 0; q < quals.length; q++) {
+                                qLabels.push(quals[q].Label || (quals[q].Width + "\u00d7" + quals[q].Height));
+                            }
+                            tdQ.textContent = qLabels.join(", ") || "\u2014";
+                            tr.appendChild(tdQ);
+
+                            var tdA = document.createElement("td");
+                            tdA.style.padding = "0.5em";
+                            var tracks = item.AudioTracks || [];
+                            var tLabels = [];
+                            for (var t = 0; t < tracks.length; t++) {
+                                tLabels.push(tracks[t].Label || tracks[t].Language || "unknown");
+                            }
+                            tdA.textContent = tLabels.join(", ") || "\u2014";
+                            tr.appendChild(tdA);
+
+                            bodyEl.appendChild(tr);
+                        }
+                    }, function() {
+                        statusEl.textContent = "Failed to load inventory.";
+                    });
                 }
             };
 
             document.addEventListener("DOMContentLoaded", function() {
                 AbrPlaybackConfig.load();
+                AbrPlaybackConfig.loadInventory();
                 document.getElementById("AbrPlaybackConfigurationForm").addEventListener("submit", function(e) {
                     e.preventDefault();
                     AbrPlaybackConfig.save();
