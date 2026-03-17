@@ -1,0 +1,62 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "server", "server", "{E6B48023-E680-40DA-9E17-319585C26937}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.Abr", "src\server\Jellyfin.Plugin.Abr\Jellyfin.Plugin.Abr.csproj", "{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "server", "server", "{87008D2B-D29E-68B5-A223-E2B1CD68373E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.Abr.Tests", "tests\server\Jellyfin.Plugin.Abr.Tests\Jellyfin.Plugin.Abr.Tests.csproj", "{43FD1694-70D0-408F-9140-37CE94D9B569}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Debug|x64 = Debug|x64
+		Debug|x86 = Debug|x86
+		Release|Any CPU = Release|Any CPU
+		Release|x64 = Release|x64
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Debug|x64.Build.0 = Debug|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Debug|x86.Build.0 = Debug|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Release|x64.ActiveCfg = Release|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Release|x64.Build.0 = Release|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Release|x86.ActiveCfg = Release|Any CPU
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8}.Release|x86.Build.0 = Release|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Debug|x64.Build.0 = Debug|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Debug|x86.Build.0 = Debug|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Release|Any CPU.Build.0 = Release|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Release|x64.ActiveCfg = Release|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Release|x64.Build.0 = Release|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Release|x86.ActiveCfg = Release|Any CPU
+		{43FD1694-70D0-408F-9140-37CE94D9B569}.Release|x86.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{E6B48023-E680-40DA-9E17-319585C26937} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{E2BB4B98-6766-47F8-BCFC-D739A50C29B8} = {E6B48023-E680-40DA-9E17-319585C26937}
+		{87008D2B-D29E-68B5-A223-E2B1CD68373E} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{43FD1694-70D0-408F-9140-37CE94D9B569} = {87008D2B-D29E-68B5-A223-E2B1CD68373E}
+	EndGlobalSection
+EndGlobal
