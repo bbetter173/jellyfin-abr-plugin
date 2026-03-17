@@ -151,6 +151,14 @@ var ShakaAbrPlayer = (function () {
             })
             .then(function () {
                 return self._videoElement.play();
+            })
+            .catch(function (err) {
+                console.error('[ShakaAbrPlayer] play() failed:', err);
+                if (window.Events && self._videoElement) {
+                    window.Events.trigger(self._videoElement, 'error', [err]);
+                }
+
+                return Promise.reject(err);
             });
     };
 

@@ -51,6 +51,7 @@ namespace Jellyfin.Plugin.Abr.Discovery
         private readonly ILogger<AbrDiscoveryService> logger;
         private readonly PluginConfiguration config;
         private readonly ConcurrentDictionary<Guid, AbrItemInfo> index = new();
+        private readonly ConcurrentDictionary<string, (string Content, DateTime LastModified)> manifestCache = new();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AbrDiscoveryService"/> class.
@@ -99,6 +100,30 @@ namespace Jellyfin.Plugin.Abr.Discovery
         /// <returns><see langword="true"/> when the item is indexed.</returns>
         public bool TryGetAbrInfo(Guid itemId, [MaybeNullWhen(false)] out AbrItemInfo? info)
             => this.index.TryGetValue(itemId, out info);
+
+        /// <summary>
+        /// Gets cached manifest content from disk, re-reading only when the file has been modified.
+        /// </summary>
+        /// <param name="filePath">Absolute path to the manifest file.</param>
+        /// <returns>Manifest text content, or <see langword="null"/> if the file does not exist or cannot be read.</returns>
+        [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "filePath is constructed from AbrItemInfo.AbrDirectoryPath (trusted, discovered at startup) and validated by IsPathSafe before being passed here.")]
+        public async Task<string?> GetManifestContentAsync(string filePath)
+        {
+            if (!File.Exists(filePath))
+            {
+                return null;
+            }
+
+            var lastModified = File.GetLastWriteTimeUtc(filePath);
+            if (this.manifestCache.TryGetValue(filePath, out var cached) && cached.LastModified == lastModified)
+            {
+                return cached.Content;
+            }
+
+            var content = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
+            this.manifestCache[filePath] = (content, lastModified);
+            return content;
+        }
 
         private static Dictionary<string, string> ParseAttributes(string line)
         {
@@ -183,7 +208,7 @@ namespace Jellyfin.Plugin.Abr.Discovery
             catch (Exception ex)
             {
 #pragma warning disable CA1848
-                this.logger.LogWarning(ex, "ABR Discovery: Library scan failed.");
+                this.logger.LogError(ex, "ABR Discovery: Unhandled exception during library scan.");
 #pragma warning restore CA1848
             }
         }

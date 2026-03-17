@@ -13,6 +13,7 @@ namespace Jellyfin.Plugin.Abr.Api
     using System.Collections.Generic;
     using System.Diagnostics.CodeAnalysis;
     using System.IO;
+    using System.Linq;
     using System.Text.Json.Serialization;
     using System.Text.RegularExpressions;
     using System.Threading.Tasks;
@@ -63,7 +64,6 @@ namespace Jellyfin.Plugin.Abr.Api
             this.discoveryService = discoveryService;
             this.manifestRewriter = manifestRewriter;
             this.logger = logger;
-            _ = this.logger;
         }
 
         /// <summary>
@@ -82,6 +82,18 @@ namespace Jellyfin.Plugin.Abr.Api
             }
 
             return this.Ok(new AbrInfoResponse(info));
+        }
+
+        /// <summary>
+        /// Gets all discovered ABR items for the admin inventory view.
+        /// </summary>
+        /// <returns>Collection of all indexed ABR items.</returns>
+        [HttpGet("inventory")]
+        [Authorize(Policy = "RequiresElevation")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public ActionResult<IEnumerable<AbrItemInfo>> GetInventory()
+        {
+            return this.Ok(this.discoveryService.AllAbrItems.ToList());
         }
 
         /// <summary>
@@ -105,12 +117,24 @@ namespace Jellyfin.Plugin.Abr.Api
                 return this.BadRequest("Invalid path.");
             }
 
-            if (!System.IO.File.Exists(path))
+            string? content;
+            try
+            {
+                content = await this.discoveryService.GetManifestContentAsync(path).ConfigureAwait(false);
+            }
+            catch (IOException ex)
+            {
+#pragma warning disable CA1848
+                this.logger.LogError(ex, "ABR: Failed to read manifest for item {ItemId}", itemId);
+#pragma warning restore CA1848
+                return this.StatusCode(StatusCodes.Status500InternalServerError);
+            }
+
+            if (content is null)
             {
                 return this.NotFound();
             }
 
-            var content = await System.IO.File.ReadAllTextAsync(path).ConfigureAwait(false);
             var apiKey = ManifestRewriterExtensions.GetApiKeyFromRequest(this.Request);
             var rewritten = this.manifestRewriter.RewriteHlsMaster(content, itemId, "/api/abr", apiKey);
             this.Response.Headers.CacheControl = "public, max-age=3600";
@@ -138,12 +162,24 @@ namespace Jellyfin.Plugin.Abr.Api
                 return this.BadRequest("Invalid path.");
             }
 
-            if (!System.IO.File.Exists(path))
+            string? content;
+            try
+            {
+                content = await this.discoveryService.GetManifestContentAsync(path).ConfigureAwait(false);
+            }
+            catch (IOException ex)
+            {
+#pragma warning disable CA1848
+                this.logger.LogError(ex, "ABR: Failed to read manifest for item {ItemId}", itemId);
+#pragma warning restore CA1848
+                return this.StatusCode(StatusCodes.Status500InternalServerError);
+            }
+
+            if (content is null)
             {
                 return this.NotFound();
             }
 
-            var content = await System.IO.File.ReadAllTextAsync(path).ConfigureAwait(false);
             var apiKey = ManifestRewriterExtensions.GetApiKeyFromRequest(this.Request);
             var rewritten = this.manifestRewriter.RewriteDashMpd(content, itemId, "/api/abr", apiKey);
             this.Response.Headers.CacheControl = "public, max-age=3600";
@@ -177,12 +213,24 @@ namespace Jellyfin.Plugin.Abr.Api
                 return this.BadRequest("Invalid path.");
             }
 
-            if (!System.IO.File.Exists(path))
+            string? content;
+            try
+            {
+                content = await this.discoveryService.GetManifestContentAsync(path).ConfigureAwait(false);
+            }
+            catch (IOException ex)
+            {
+#pragma warning disable CA1848
+                this.logger.LogError(ex, "ABR: Failed to read manifest for item {ItemId}", itemId);
+#pragma warning restore CA1848
+                return this.StatusCode(StatusCodes.Status500InternalServerError);
+            }
+
+            if (content is null)
             {
                 return this.NotFound();
             }
 
-            var content = await System.IO.File.ReadAllTextAsync(path).ConfigureAwait(false);
             var apiKey = ManifestRewriterExtensions.GetApiKeyFromRequest(this.Request);
             var rewritten = this.manifestRewriter.RewriteHlsPlaylist(content, itemId, "video", quality, "/api/abr", apiKey);
             this.Response.Headers.CacheControl = "public, max-age=3600";
@@ -289,12 +337,24 @@ namespace Jellyfin.Plugin.Abr.Api
                 return this.BadRequest("Invalid path.");
             }
 
-            if (!System.IO.File.Exists(path))
+            string? content;
+            try
+            {
+                content = await this.discoveryService.GetManifestContentAsync(path).ConfigureAwait(false);
+            }
+            catch (IOException ex)
+            {
+#pragma warning disable CA1848
+                this.logger.LogError(ex, "ABR: Failed to read manifest for item {ItemId}", itemId);
+#pragma warning restore CA1848
+                return this.StatusCode(StatusCodes.Status500InternalServerError);
+            }
+
+            if (content is null)
             {
                 return this.NotFound();
             }
 
-            var content = await System.IO.File.ReadAllTextAsync(path).ConfigureAwait(false);
             var apiKey = ManifestRewriterExtensions.GetApiKeyFromRequest(this.Request);
             var rewritten = this.manifestRewriter.RewriteHlsPlaylist(content, itemId, "audio", lang, "/api/abr", apiKey);
             this.Response.Headers.CacheControl = "public, max-age=3600";
