@@ -8,66 +8,47 @@
         return src.Path && src.Path.indexOf(ABR_API_BASE) !== -1 && src.Path.indexOf('.m3u8') !== -1;
     }
 
-    function patchAbrSources(data) {
-        if (!data || !data.MediaSources || data.MediaSources.length === 0) {
+    function enforceDirectPlay(data) {
+        if (!data || !data.MediaSources) {
             return false;
         }
 
+        var patched = false;
         for (var i = 0; i < data.MediaSources.length; i++) {
             if (isAbrSource(data.MediaSources[i])) {
-                var src = data.MediaSources[i];
-                src.SupportsDirectPlay = true;
-                src.SupportsDirectStream = true;
-                src.SupportsTranscoding = false;
-                src.TranscodingUrl = null;
-                data.MediaSources = [src];
-                return true;
+                data.MediaSources[i].SupportsDirectPlay = true;
+                data.MediaSources[i].SupportsDirectStream = true;
+                data.MediaSources[i].SupportsTranscoding = false;
+                data.MediaSources[i].TranscodingUrl = null;
+                patched = true;
             }
         }
 
-        return false;
+        return patched;
     }
 
-    function patchApiClient(apiClient) {
-        if (!apiClient || apiClient._abrPatched) {
-            return;
-        }
+    var origFetch = window.fetch;
+    window.fetch = function (input, init) {
+        var url = typeof input === 'string' ? input : (input && input.url) || '';
 
-        var origGetItem = apiClient.getItem;
-        if (typeof origGetItem !== 'function') {
-            return;
-        }
+        return origFetch.apply(this, arguments).then(function (response) {
+            if (!PLAYBACK_INFO_RE.test(url)) {
+                return response;
+            }
 
-        apiClient._abrPatched = true;
-
-        apiClient.getItem = function (userId, itemId) {
-            return origGetItem.call(this, userId, itemId).then(function (item) {
-                if (item) {
-                    patchAbrSources(item);
+            return response.clone().json().then(function (data) {
+                if (!enforceDirectPlay(data)) {
+                    return response;
                 }
 
-                return item;
+                return new Response(JSON.stringify(data), {
+                    status: response.status,
+                    statusText: response.statusText,
+                    headers: response.headers,
+                });
+            }).catch(function () {
+                return response;
             });
-        };
-    }
-
-    function waitForApiClient() {
-        if (window.ApiClient) {
-            patchApiClient(window.ApiClient);
-            return;
-        }
-
-        var attempts = 0;
-        var timer = setInterval(function () {
-            attempts++;
-            if (window.ApiClient) {
-                clearInterval(timer);
-                patchApiClient(window.ApiClient);
-            } else if (attempts > 100) {
-                clearInterval(timer);
-            }
-        }, 200);
-    }
-
-    waitForApiClient();
+        });
+    };
 })();
