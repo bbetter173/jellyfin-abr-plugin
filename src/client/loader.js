@@ -2,82 +2,72 @@
     'use strict';
 
     var ABR_API_BASE = '/api/abr';
-    var shakaLoadPromise = null;
+    var PLAYBACK_INFO_RE = /\/Items\/[a-f0-9]+\/PlaybackInfo/i;
 
-    function loadScript(src) {
-        return new Promise(function (resolve, reject) {
-            var script = document.createElement('script');
-            script.src = src;
-            script.async = true;
-            script.onload = resolve;
-            script.onerror = function () {
-                reject(new Error('Failed to load script: ' + src));
-            };
-            document.head.appendChild(script);
-        });
+    function isAbrSource(src) {
+        return src.Path && src.Path.indexOf(ABR_API_BASE) !== -1 && src.Path.indexOf('.m3u8') !== -1;
     }
 
-    function loadShaka() {
-        if (window.shaka && window.shaka.Player) {
-            return Promise.resolve();
+    function patchAbrSources(data) {
+        if (!data || !data.MediaSources || data.MediaSources.length === 0) {
+            return false;
         }
 
-        if (shakaLoadPromise) {
-            return shakaLoadPromise;
-        }
-
-        shakaLoadPromise = loadScript(ABR_API_BASE + '/static/shaka-player.compiled.js');
-        return shakaLoadPromise;
-    }
-
-    function ensurePlayerClass() {
-        if (window.ShakaAbrPlayer) {
-            return Promise.resolve(window.ShakaAbrPlayer);
-        }
-
-        return loadScript(ABR_API_BASE + '/static/shaka-abr-player.js').then(function () {
-            if (!window.ShakaAbrPlayer) {
-                throw new Error('ShakaAbrPlayer class did not load.');
+        for (var i = 0; i < data.MediaSources.length; i++) {
+            if (isAbrSource(data.MediaSources[i])) {
+                var src = data.MediaSources[i];
+                src.SupportsDirectPlay = true;
+                src.SupportsDirectStream = true;
+                src.SupportsTranscoding = false;
+                src.TranscodingUrl = null;
+                data.MediaSources = [src];
+                return true;
             }
-
-            return window.ShakaAbrPlayer;
-        });
-    }
-
-    function hasPlaybackManager() {
-        if (window.playbackManager) {
-            return true;
-        }
-
-        if (window.Jellyfin && window.Jellyfin.playbackManager) {
-            return true;
         }
 
         return false;
     }
 
-    function register() {
-        if (!window.Jellyfin || !window.Jellyfin.PluginManager || !hasPlaybackManager()) {
-            setTimeout(register, 100);
+    function patchApiClient(apiClient) {
+        if (!apiClient || apiClient._abrPatched) {
             return;
         }
 
-        ensurePlayerClass()
-            .then(function (PlayerCtor) {
-                window.Jellyfin.PluginManager.add(new PlayerCtor(ABR_API_BASE, loadShaka));
-            })
-            .catch(function (error) {
-                setTimeout(register, 500);
-                if (window.console && window.console.warn) {
-                    window.console.warn('ABR player registration failed:', error);
+        var origGetItem = apiClient.getItem;
+        if (typeof origGetItem !== 'function') {
+            return;
+        }
+
+        apiClient._abrPatched = true;
+
+        apiClient.getItem = function (userId, itemId) {
+            return origGetItem.call(this, userId, itemId).then(function (item) {
+                if (item) {
+                    patchAbrSources(item);
                 }
+
+                return item;
             });
+        };
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', register);
-        return;
+    function waitForApiClient() {
+        if (window.ApiClient) {
+            patchApiClient(window.ApiClient);
+            return;
+        }
+
+        var attempts = 0;
+        var timer = setInterval(function () {
+            attempts++;
+            if (window.ApiClient) {
+                clearInterval(timer);
+                patchApiClient(window.ApiClient);
+            } else if (attempts > 100) {
+                clearInterval(timer);
+            }
+        }, 200);
     }
 
-    register();
+    waitForApiClient();
 })();

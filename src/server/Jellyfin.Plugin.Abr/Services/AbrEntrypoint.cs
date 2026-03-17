@@ -26,7 +26,7 @@ namespace Jellyfin.Plugin.Abr.Services
     /// </summary>
     public sealed class AbrEntrypoint : IHostedService, IDisposable
     {
-        private const string ScriptTag = "<script src=\"/api/abr/static/loader.js\"></script>";
+        private const string ScriptTag = "<script defer src=\"/api/abr/static/loader.js\"></script>";
 
         private readonly IApplicationPaths appPaths;
         private readonly ILogger<AbrEntrypoint> logger;
