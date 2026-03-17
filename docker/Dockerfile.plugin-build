@@ -1,6 +1,6 @@
 # Usage: docker build -f docker/Dockerfile.plugin-build -o docker/jellyfin-config/plugins/Jellyfin.Plugin.Abr .
 
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:9.0.312 AS build
 WORKDIR /src
 COPY . .
 RUN dotnet publish src/server/Jellyfin.Plugin.Abr/Jellyfin.Plugin.Abr.csproj -c Release -o /out

@@ -11,8 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Jellyfin.Controller" Version="10.11.*" ExcludeAssets="runtime" />
-    <PackageReference Include="Jellyfin.Model" Version="10.11.*" ExcludeAssets="runtime" />
+    <PackageReference Include="Jellyfin.Controller" Version="10.11.6" ExcludeAssets="runtime" />
+    <PackageReference Include="Jellyfin.Model" Version="10.11.6" ExcludeAssets="runtime" />
   </ItemGroup>
 
   <ItemGroup>
