@@ -32,4 +32,8 @@
     <EmbeddedResource Include="..\..\client\shaka-abr-player.js" Link="ClientScripts\shaka-abr-player.js" Condition="Exists('..\..\client\shaka-abr-player.js')" />
     <EmbeddedResource Include="..\..\client\shaka-player.compiled.js" Link="ClientScripts\shaka-player.compiled.js" Condition="Exists('..\..\client\shaka-player.compiled.js')" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Jellyfin.Plugin.Abr.Tests" />
+  </ItemGroup>
 </Project>

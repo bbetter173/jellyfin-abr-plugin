@@ -13,6 +13,7 @@ namespace Jellyfin.Plugin.Abr.Services
     using System.Diagnostics.CodeAnalysis;
     using System.IO;
     using System.Linq;
+    using System.Reflection;
     using System.Runtime.Loader;
     using System.Text.Json.Nodes;
     using System.Threading;
@@ -82,48 +83,91 @@ namespace Jellyfin.Plugin.Abr.Services
         {
         }
 
+        /// <summary>
+        /// Attempts to register the ABR script injector with the FileTransformation assembly via reflection.
+        /// Logs a distinct warning for each failure mode and returns <see langword="false"/> on any failure.
+        /// </summary>
+        /// <param name="ftAssembly">The FileTransformation assembly, or <see langword="null"/> if not loaded.</param>
+        /// <param name="payload">The registration payload to pass to <c>RegisterTransformation</c>.</param>
+        /// <param name="logger">Logger used to emit diagnostic messages.</param>
+        /// <returns><see langword="true"/> if registration succeeded; otherwise <see langword="false"/>.</returns>
         [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "File Transformation registration must not crash the hosted service.")]
-        private bool TryRegisterWithFileTransformation()
+        internal static bool TryRegisterWithAssembly(Assembly? ftAssembly, JsonObject payload, ILogger logger)
         {
+            if (ftAssembly == null)
+            {
+#pragma warning disable CA1848
+                logger.LogWarning("ABR: FileTransformation assembly not loaded — plugin may not be installed.");
+#pragma warning restore CA1848
+                return false;
+            }
+
+            var version = ftAssembly.GetName().Version;
+            if (version != null && version.Major != 1)
+            {
+#pragma warning disable CA1848
+                logger.LogWarning(
+                    "ABR: FileTransformation plugin version {Version} detected. This integration was built for v1.x — behavior may be unexpected.",
+                    version);
+#pragma warning restore CA1848
+            }
+
+            var pluginInterface = ftAssembly.GetType("Jellyfin.Plugin.FileTransformation.PluginInterface");
+            if (pluginInterface == null)
+            {
+#pragma warning disable CA1848
+                logger.LogWarning(
+                    "ABR: FileTransformation.PluginInterface type not found in assembly '{AssemblyName}'. The FileTransformation plugin API may have changed.",
+                    ftAssembly.GetName().Name);
+#pragma warning restore CA1848
+                return false;
+            }
+
+            var registerMethod = pluginInterface.GetMethod("RegisterTransformation");
+            if (registerMethod == null)
+            {
+#pragma warning disable CA1848
+                logger.LogWarning(
+                    "ABR: RegisterTransformation method not found on '{TypeName}'. The FileTransformation plugin API may have changed.",
+                    pluginInterface.Name);
+#pragma warning restore CA1848
+                return false;
+            }
+
             try
             {
-                var ftAssembly = AssemblyLoadContext.All
-                    .SelectMany(x => x.Assemblies)
-                    .FirstOrDefault(a => a.FullName?.Contains(".FileTransformation", StringComparison.Ordinal) ?? false);
-
-                if (ftAssembly == null)
-                {
-                    return false;
-                }
-
-                var pluginInterface = ftAssembly.GetType("Jellyfin.Plugin.FileTransformation.PluginInterface");
-                if (pluginInterface == null)
-                {
-                    return false;
-                }
-
-                var payload = new JsonObject
-                {
-                    ["id"] = AbrPlugin.Instance?.Id.ToString() ?? Guid.NewGuid().ToString(),
-                    ["fileNamePattern"] = "index.html",
-                    ["callbackAssembly"] = typeof(AbrInjector).Assembly.FullName,
-                    ["callbackClass"] = typeof(AbrInjector).FullName,
-                    ["callbackMethod"] = nameof(AbrInjector.InjectScript),
-                };
-
-                pluginInterface.GetMethod("RegisterTransformation")?.Invoke(null, new object[] { payload });
-#pragma warning disable CA1848
-                this.logger.LogInformation("ABR: Registered script injection via File Transformation plugin.");
-#pragma warning restore CA1848
-                return true;
+                registerMethod.Invoke(null, new object[] { payload });
             }
             catch (Exception ex)
             {
 #pragma warning disable CA1848
-                this.logger.LogWarning(ex, "ABR: Failed to register with File Transformation plugin.");
+                logger.LogWarning(ex, "ABR: RegisterTransformation invocation failed.");
 #pragma warning restore CA1848
                 return false;
             }
+
+#pragma warning disable CA1848
+            logger.LogInformation("ABR: Registered script injection via File Transformation plugin.");
+#pragma warning restore CA1848
+            return true;
+        }
+
+        private bool TryRegisterWithFileTransformation()
+        {
+            var ftAssembly = AssemblyLoadContext.All
+                .SelectMany(x => x.Assemblies)
+                .FirstOrDefault(a => a.FullName?.Contains(".FileTransformation", StringComparison.Ordinal) ?? false);
+
+            var payload = new JsonObject
+            {
+                ["id"] = AbrPlugin.Instance?.Id.ToString() ?? Guid.NewGuid().ToString(),
+                ["fileNamePattern"] = "index.html",
+                ["callbackAssembly"] = typeof(AbrInjector).Assembly.FullName,
+                ["callbackClass"] = typeof(AbrInjector).FullName,
+                ["callbackMethod"] = nameof(AbrInjector.InjectScript),
+            };
+
+            return TryRegisterWithAssembly(ftAssembly, payload, this.logger);
         }
 
         [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Index.html injection must not crash the hosted service.")]
