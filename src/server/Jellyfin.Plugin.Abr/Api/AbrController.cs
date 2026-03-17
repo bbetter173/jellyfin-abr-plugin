@@ -17,6 +17,7 @@ namespace Jellyfin.Plugin.Abr.Api
     using System.Text.Json.Serialization;
     using System.Text.RegularExpressions;
     using System.Threading.Tasks;
+    using Jellyfin.Plugin.Abr.Configuration;
     using Jellyfin.Plugin.Abr.Discovery;
     using Jellyfin.Plugin.Abr.Manifest;
     using Microsoft.AspNetCore.Authorization;
@@ -76,6 +77,12 @@ namespace Jellyfin.Plugin.Abr.Api
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public ActionResult<AbrInfoResponse> GetInfo([FromRoute] Guid itemId)
         {
+            var config = AbrPlugin.Instance?.Configuration;
+            if (config != null && !config.Enabled)
+            {
+                return this.NotFound();
+            }
+
             if (!this.discoveryService.TryGetAbrInfo(itemId, out var info) || info is null)
             {
                 return this.NotFound();
@@ -527,7 +534,11 @@ namespace Jellyfin.Plugin.Abr.Api
                 this.ItemId = info.ItemId;
                 this.Available = info.HasHls || info.HasDash;
                 this.Formats = formats;
-                this.Video = new AbrVideoInfoResponse(info.VideoQualities);
+                this.Video = new AbrVideoInfoResponse(info.VideoQualities)
+                {
+                    SegmentDuration = info.SegmentDuration,
+                    SegmentCount = info.SegmentCount,
+                };
                 this.Audio = new AbrAudioInfoResponse(info.AudioTracks);
             }
 
@@ -588,12 +599,12 @@ namespace Jellyfin.Plugin.Abr.Api
             /// <summary>
             /// Gets segment duration in seconds when known.
             /// </summary>
-            public double SegmentDuration { get; }
+            public double SegmentDuration { get; init; }
 
             /// <summary>
             /// Gets segment count when known.
             /// </summary>
-            public int SegmentCount { get; }
+            public int SegmentCount { get; init; }
         }
 
         /// <summary>

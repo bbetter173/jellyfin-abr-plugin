@@ -75,6 +75,15 @@ namespace Jellyfin.Plugin.Abr.Discovery
         /// <inheritdoc/>
         public Task StartAsync(CancellationToken cancellationToken)
         {
+            var config = AbrPlugin.Instance?.Configuration ?? new PluginConfiguration();
+            if (!config.Enabled)
+            {
+#pragma warning disable CA1848
+                this.logger.LogInformation("ABR Discovery: Plugin disabled, skipping library scan.");
+#pragma warning restore CA1848
+                return Task.CompletedTask;
+            }
+
             this.libraryManager.ItemAdded += this.OnItemChanged;
             this.libraryManager.ItemUpdated += this.OnItemChanged;
             this.libraryManager.ItemRemoved += this.OnItemRemoved;
@@ -289,6 +298,31 @@ namespace Jellyfin.Plugin.Abr.Discovery
                 else
                 {
                     this.ParseDirectoryStructure(abrDir, info);
+                }
+
+                // Parse segment duration and count from the first video quality
+                if (info.VideoQualities.Count > 0)
+                {
+                    var firstQuality = info.VideoQualities[0].Label;
+                    var segDir = Path.Combine(abrDir, "video", firstQuality);
+                    if (Directory.Exists(segDir))
+                    {
+                        // Count segments
+                        var segmentFiles = Directory.GetFiles(segDir, "seg-*.m4s");
+                        info.SegmentCount = segmentFiles.Length;
+
+                        // Parse target duration from playlist
+                        var varPlaylist = Path.Combine(segDir, "playlist.m3u8");
+                        if (File.Exists(varPlaylist))
+                        {
+                            var content = await File.ReadAllTextAsync(varPlaylist).ConfigureAwait(false);
+                            var match = Regex.Match(content, @"#EXT-X-TARGETDURATION:(\d+)");
+                            if (match.Success && double.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var dur))
+                            {
+                                info.SegmentDuration = dur;
+                            }
+                        }
+                    }
                 }
 
                 return info;

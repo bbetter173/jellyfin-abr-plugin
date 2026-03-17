@@ -46,5 +46,15 @@ namespace Jellyfin.Plugin.Abr.Discovery
         /// Gets the available audio tracks.
         /// </summary>
         public IList<AudioTrack> AudioTracks { get; } = new List<AudioTrack>();
+
+        /// <summary>
+        /// Gets or sets the segment duration in seconds.
+        /// </summary>
+        public double SegmentDuration { get; set; }
+
+        /// <summary>
+        /// Gets or sets the total segment count.
+        /// </summary>
+        public int SegmentCount { get; set; }
     }
 }
