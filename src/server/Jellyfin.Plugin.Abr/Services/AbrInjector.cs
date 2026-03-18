@@ -17,7 +17,7 @@ namespace Jellyfin.Plugin.Abr.Services
     /// </summary>
     public static class AbrInjector
     {
-        private const string ScriptTag = "<script defer src=\"/api/abr/static/loader.js\"></script>";
+        private const string ScriptTag = "<script src=\"/api/abr/static/loader.js\"></script>";
 
         /// <summary>
         /// File transformation callback. Injects the ABR loader script into index.html.
@@ -40,7 +40,7 @@ namespace Jellyfin.Plugin.Abr.Services
                 return contents;
             }
 
-            return contents.Replace("</body>", ScriptTag + "\n</body>", StringComparison.OrdinalIgnoreCase);
+            return contents.Replace("<head>", "<head>\n" + ScriptTag, StringComparison.OrdinalIgnoreCase);
         }
     }
 }
